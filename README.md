@@ -5,6 +5,7 @@
 - **Concept hunt**: a random concept each time. Solve the puzzle by trial and error, then pick the idea behind it.
 - **Safe or blunder**: three moves, one is a real game blunder. The other two were checked with Stockfish.
 - **Endgame lab**: play 12 key endings against best defence, with take-backs.
+- **Your own mistakes**: finds the blunders in your rated rapid games on Lichess and lets you replay them. Results stay on your computer.
 - **Second chance**: positions you missed come back after 1, 3 and 7 days.
 
 Progress is stored in the browser (localStorage). The endgame lab sends positions (nothing else) to the

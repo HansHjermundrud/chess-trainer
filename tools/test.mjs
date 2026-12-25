@@ -1,5 +1,5 @@
 import puppeteer from 'puppeteer-core'; import { spawn } from 'node:child_process'; import { readFileSync, mkdirSync } from 'node:fs'; import assert from 'node:assert';
-const PARTS = ['endgame', 'blunder', 'retry', 'hunt', 'mobile'], part = process.argv[2];
+const PARTS = ['endgame', 'blunder', 'retry', 'hunt', 'mobile', 'mine'], part = process.argv[2];
 if (!part) {
   const codes = await Promise.all(PARTS.map(p => new Promise(r => spawn(process.execPath, ['tools/test.mjs', p], { stdio: 'inherit' }).on('exit', c => r(c ?? 1)))));
   const failed = PARTS.filter((_, i) => codes[i]); console.log(failed.length ? 'FAILED: ' + failed.join(', ') : 'ALL OK'); process.exit(failed.length ? 1 : 0);
@@ -12,6 +12,9 @@ const br = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', ar
 try {
   const pg = await br.newPage(); await pg.setViewport({ width: 1200, height: 800 });
   pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  // never use the real game file: tests get one made-up mistake
+  const FAKE = { user: 'tester', games: 1, job: {}, items: [{ id: 'x-6', fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', prev: 'g8f6', played: 'd2d3', line: ['f6h5'], best: 100, got: 5, good: ['h5f7'], move: 4, opp: 950, date: '2026-01-01', url: 'https://example.com', secs: 3 }] };
+  await pg.setRequestInterception(true); pg.on('request', r => r.url().endsWith('/api/mine') ? r.respond({ contentType: 'application/json', body: JSON.stringify(FAKE) }) : r.continue());
   const shot = async n => shots && (await new Promise(r => setTimeout(r, 450)), pg.screenshot({ path: `${shots}/${n}.png` }));
   const has = (t, ms = 15000) => pg.waitForFunction(t => document.querySelector('main:not([hidden])')?.innerText.includes(t), { timeout: ms }, t);
   const click = t => pg.evaluate(t => { const b = [...document.querySelectorAll('main:not([hidden]) button')].find(b => b.innerText.startsWith(t)); if (!b) throw Error('no button ' + t); b.click(); }, t);
@@ -29,7 +32,7 @@ try {
   // Endgame lab: a losing try is caught, taken back, then the right move is accepted
   await click('Choose'); await has('Endgame lab'); await shot('labmenu'); await click('Opposition: defend'); await has('Hold the draw');
   await play('e8d7'); await has('Take it back'); await has('lets it slip'); await shot('lab-slip'); await click('Take it back'); await has('Same position');
-  await play('e8e7'); await has('Still a draw'); await shot('lab-ok'); await click('Menu'); console.log('ok endgame lab');
+  await play('e8e7'); await has('Still a draw'); await shot('lab-ok'); await click('Menu'); await click('Choose'); await click('Opposition: attack'); await has('Leave the pawn alone'); await click('Show a good move'); await has('shown by the arrow'); await shot('lab-help'); await click('Menu'); console.log('ok endgame lab');
 
   }
   if (part === 'blunder') {
@@ -85,6 +88,15 @@ try {
     }
   }
   await click('Menu'); await has('weakest first'); await shot('menu2'); console.log('ok concept hunt:', answers.join(', '));
+  }
+  if (part === 'mine') {
+  await click('Train'); await has('1 mistake found'); await shot('mine-menu'); await click('Train'); await has('You played d3. Find something better'); await has('3 seconds'); await shot('mine');
+  await click('What was wrong'); await has('d3 runs into Nxh5'); await click('Now find'); await has('Find something better');
+  await play('d2d3'); await has('That is the move from the game'); await click('Take it back'); await has('Find something better');
+  await play('a2a3'); await has('a3 is answered by Nxh5'); await click('Take it back'); await has('Show a good move');
+  await play('h5f7'); await has('Qxf7# is better'); await shot('mine-done'); assert.equal((await state()).mine['x-6'].step, 0); await click('Menu'); await has('0 of your own mistakes');
+  const api = (h, body) => fetch(`http://localhost:${PORT}/api/mine`, { method: 'POST', headers: h, body }).then(r => r.status);
+  assert.equal(await api({}, '{"user":"tester"}'), 403); assert.equal(await api({ 'x-chess-trainer': '1' }, '{"user":"a;b/../c"}'), 400); assert.equal(await api({ 'x-chess-trainer': '1' }, '{"user":"tester","token":"bad token"}'), 400); console.log('ok own mistakes');
   }
   if (part === 'mobile') {
   await pg.setViewport({ width: 390, height: 800 }); await click('Judge'); await has('Which move'); await shot('mobile');

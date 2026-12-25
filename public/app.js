@@ -11,7 +11,7 @@ const uci = m => ({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] });
 
 /* ---------- saved progress ---------- */
 const KEY = 'chess-trainer-v1';
-let S = { rating: null, n: 0, seen: [], recent: [], concept: {}, naming: {}, retry: {}, ends: {}, blunder: { ok: 0, n: 0 } };
+let S = { rating: null, n: 0, seen: [], recent: [], concept: {}, naming: {}, retry: {}, mine: {}, ends: {}, blunder: { ok: 0, n: 0 } };
 try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { S.seen = S.seen.slice(-3000); localStorage.setItem(KEY, JSON.stringify(S)); showRating(); };
 const showRating = () => { $('#rating').textContent = S.rating ? `Training rating ${Math.round(S.rating)}` : ''; };
@@ -219,11 +219,15 @@ async function outcome(fen) {
   const r = await engine(fen, 900); return { res: r.cp < -300 ? 'win' : r.cp > 300 ? 'loss' : 'draw', best: r.best };
 }
 async function lab(e) {
-  const id = openBoard(); game = new Chess(e.fen); me = e.side; let last, slips = 0, count = 0;
+  const id = openBoard(); game = new Chess(e.fen); me = e.side; let last, slips = 0, helps = 0, count = 0;
   const goal = e.goal === 'win' ? 'Win this' : 'Hold the draw', title = `<p class="mute">Endgame lab: ${e.name}</p>`;
-  const prompt = (msg = '') => { onMove = handler; draw({ canMove: true, last }); say(`${title}<h2>${goal} as ${sideName(me)}</h2>${msg}<div class="note"><p>${e.idea}</p><p><b>Ask yourself:</b> ${e.q}</p></div>`, row(button('Start over', () => lab(e)), button('Menu', menu))); };
-  const finish = text => { onMove = null; draw({ last }); const old = S.ends[e.id]; if (old === undefined || slips < old) S.ends[e.id] = slips; save();
-    say(`${title}<h2 class="good">${text}</h2><p>${slips ? `You took back ${slips} move${slips > 1 ? 's' : ''}. Try once more without any.` : 'No mistakes along the way.'}</p>${conceptless(e)}`, row(button('Play it again', () => lab(e), !!slips), button('Menu', menu, !slips))); };
+  const prompt = (msg = '') => { onMove = handler; draw({ canMove: true, last }); say(`${title}<h2>${goal} as ${sideName(me)}</h2>${msg}<div class="note"><h3>The plan</h3><ol>${e.plan.map(x => `<li>${x}</li>`).join('')}</ol><p class="mute">${e.idea}</p><p><b>Ask yourself:</b> ${e.q}</p></div>`, row(button('Show a good move', help), button('Start over', () => lab(e)), button('Menu', menu))); };
+  const help = async () => {   // an arrow for one move that keeps the result
+    const fen = game.fen(), t = await table(fen), best = t?.moves[0]?.uci || (await engine(fen, 900)).best; if (id !== run || game.fen() !== fen) return;
+    helps++; prompt(`<p>Try <b>${new Chess(fen).move(uci(best)).san}</b>, shown by the arrow. Which step of the plan is it?</p>`); cg.setAutoShapes([{ orig: best.slice(0, 2), dest: best.slice(2, 4), brush: 'green' }]);
+  };
+  const finish = text => { onMove = null; draw({ last }); const old = S.ends[e.id]; if (old === undefined || slips + helps < old) S.ends[e.id] = slips + helps; save();
+    say(`${title}<h2 class="good">${text}</h2><p>${slips + helps ? `Moves taken back: ${slips}. Moves shown to you: ${helps}. Try once more without any.` : 'No mistakes and no help.'}</p>${conceptless(e)}`, row(button('Play it again', () => lab(e), !!(slips + helps)), button('Menu', menu, !(slips + helps)))); };
   const conceptless = e => `<div class="note"><p>${e.idea}</p></div>`;
   const handler = async m => {
     onMove = null; const pgn = game.history({ verbose: true }).map(x => x.lan), prev = last, mv = make(m); last = [mv.from, mv.to];
@@ -252,7 +256,7 @@ function labMenu() {
   $('#play').hidden = true; const m = $('#menu'); m.hidden = false; run++;
   m.innerHTML = '<h1>Endgame lab</h1><p>Play each position out. If a move throws the result away, you see how and take it back.</p>';
   const l = document.createElement('div'); l.className = 'list';
-  for (const e of ENDGAMES) { const s = S.ends[e.id]; l.append(button(`${e.name} (${e.goal})${s === undefined ? '' : s === 0 ? ': clean' : `: done, ${s} taken back`}`, () => lab(e))); }
+  for (const e of ENDGAMES) { const s = S.ends[e.id]; l.append(button(`${e.name} (${e.goal})${s === undefined ? '' : s === 0 ? ': clean' : ': done with help'}`, () => lab(e))); }
   m.append(l, row(button('Menu', menu)));
 }
 
@@ -268,6 +272,64 @@ async function retry() {
   say(`${title}<h2 class="good">${r.ok ? 'Solved on the first try' : 'Solved'}</h2><p>${step > 2 ? 'This one is finished.' : `It comes back in ${[1, 3, 7][step]} day${step ? 's' : ''}.`}</p>${conceptNote(p.t[0])}`, feel(p), row(...(due().length ? [button('Next', retry, true)] : []), button('Menu', menu)));
 }
 
+/* ---------- mode 5: your own mistakes ---------- */
+let M = { user: '', games: 0, items: [], job: {} };
+const loadMine = async () => { try { M = await (await fetch('/api/mine')).json(); } catch {} };
+const winChance = cp => 100 / (1 + Math.exp(-0.00368208 * cp));
+const inWords = w => w >= 80 ? 'winning' : w >= 60 ? 'better' : w >= 40 ? 'about equal' : w >= 20 ? 'worse' : 'losing';
+/* repeats that are due come first, then new ones with the most costly mistake first */
+function dueMine() {
+  const repeats = M.items.filter(q => S.mine[q.id] && S.mine[q.id].step < 3 && S.mine[q.id].due <= Date.now());
+  return [...repeats, ...M.items.filter(q => !S.mine[q.id]).sort((a, b) => (b.best - b.got) - (a.best - a.got))];
+}
+function mine() {
+  const id = openBoard(), q = dueMine()[0]; if (!q) return mineMenu();
+  const start = new Chess(q.fen), san = new Chess(q.fen).move(uci(q.played)).san, last = q.prev && [q.prev.slice(0, 2), q.prev.slice(2, 4)];
+  const title = `<p class="mute">Your own game, ${q.date}, move ${q.move}, opponent rated ${q.opp}</p>`; me = start.turn(); let tries = 0, helped = false;
+  const time = q.secs === null ? '' : ` You spent ${q.secs} second${q.secs === 1 ? '' : 's'} on it.`;
+  const prompt = (msg = '') => {
+    game = new Chess(q.fen); onMove = handler; draw({ canMove: true, last });
+    const bs = [button(`What was wrong with ${san}?`, punish)]; if (tries >= 2) bs.push(button('Show a good move', () => { helped = true; done(q.good[0]); }));
+    say(`${title}<h2>You played ${san}. Find something better</h2>${msg}<p>You were ${inWords(q.best)} before the move and ${inWords(q.got)} after it.${time}</p>`, row(...bs));
+  };
+  const punish = async () => {
+    onMove = null; game = new Chess(q.fen); make(q.played); const sans = []; say(`${title}<h2>After ${san}…</h2>`);
+    for (const m of q.line) { await wait(1000); if (id !== run) return; sans.push(make(m).san); }
+    say(`${title}<h2>${san} runs into ${sans[0] || 'trouble'}</h2><p>The likely continuation: <b>${sans.join(', ')}</b>. You end up ${inWords(q.got)}.</p><p><b>Ask yourself:</b> could you have seen ${sans[0] || 'this'} before you moved?</p>`, row(button('Now find something better', () => prompt(), true)));
+  };
+  const done = m => {
+    onMove = null; game = new Chess(q.fen); const mv = make(m), ok = !tries && !helped, step = ok ? (S.mine[q.id]?.step || 0) + 1 : 0;
+    S.mine[q.id] = { step, due: Date.now() + ([1, 3, 7][step] || 0) * DAY }; save();
+    const best = new Chess(q.fen).move(uci(q.good[0])).san, link = document.createElement('a'); link.href = q.url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = 'Open the game';
+    say(`${title}<h2 class="good">${helped ? `${mv.san} was a good move` : `${mv.san} is better`}</h2><p>${mv.san === best ? 'It is also Stockfish\'s first choice.' : `Stockfish's first choice was ${best}, but yours is about as good.`}</p><p>What would have helped you find it during the game?</p><p class="mute">${step > 2 ? 'This one is finished.' : `It comes back in ${[1, 3, 7][step]} day${step ? 's' : ''}.`}</p>`, link, row(...(dueMine().length ? [button('Next mistake', mine, true)] : []), button('Menu', menu)));
+  };
+  const handler = async m => {
+    onMove = null; game = new Chess(q.fen); const mv = make(m); if (q.good.includes(m) || game.isCheckmate()) return done(m);
+    if (m === q.played) { tries++; return say(`${title}<h2 class="bad">That is the move from the game</h2>`, row(button('Take it back', () => prompt(), true), button('What was wrong with it?', punish))); }
+    say(`${title}<p>Checking <b>${mv.san}</b>…</p>`);
+    const over = game.isGameOver(), r = over ? { cp: 0 } : await engine(game.fen(), 1200); if (id !== run) return;
+    const w = 100 - winChance(r.cp); if (q.best - w <= 8) return done(m);
+    tries++; const ans = over ? null : make(r.best);
+    say(`${title}<h2 class="bad">${ans ? `${mv.san} is answered by ${ans.san}` : `${mv.san} ends the game in a draw`}</h2><p>You would be ${inWords(w)}. You can do better.</p>`, row(button('Take it back', () => prompt(), true)));
+  };
+  prompt();
+}
+function mineMenu() {
+  $('#play').hidden = true; const m = $('#menu'); m.hidden = false; const id = ++run, n = dueMine().length;
+  m.innerHTML = `<h1>Your own mistakes</h1><p>${M.games ? `${M.items.length} mistake${M.items.length === 1 ? "" : "s"} found in ${M.games} games. ${n} ready to train.` : 'It checks your 11 most recent rated Lichess rapid games against opponents within 100 points of you.'}</p>`;
+  const field = label => { const i = document.createElement('input'); i.placeholder = label; i.setAttribute('aria-label', label); return i; };
+  const input = field('Lichess username'), token = field(M.hasToken ? 'New token (only if the old one stopped working)' : 'Lichess token'); input.value = M.user; token.type = 'password'; token.autocomplete = 'off'; token.size = 34;
+  const how = document.createElement('div'); if (!M.hasToken) { how.className = 'note'; how.innerHTML = '<h3>Lichess needs a token to share your game list</h3><p><a href="https://lichess.org/account/oauth/token/create?description=Chess+trainer" target="_blank" rel="noopener">Create one on Lichess</a>. Leave every permission switched off, press Submit, and paste it below. It is stored only on this computer.</p>'; }
+  const status = document.createElement('p'); status.className = 'mute'; status.setAttribute('role', 'status');
+  const poll = async () => { while (id === run) { await loadMine(); if (id !== run) return; if (!M.job.running) { if (/^Failed/.test(M.job.text)) { status.textContent = M.job.text; check.disabled = false; return; } return mineMenu(); } status.textContent = `${M.job.text}. This takes a few minutes, and you can train meanwhile.`; await wait(2000); } };
+  const check = button(M.games ? 'Check for new games' : 'Find my mistakes', async () => {
+    check.disabled = true; status.textContent = 'Starting…';
+    const r = await fetch('/api/mine', { method: 'POST', headers: { 'x-chess-trainer': '1' }, body: JSON.stringify({ user: input.value.trim(), token: token.value.trim() }) });
+    if (!r.ok) { status.textContent = (await r.json()).error || 'That did not work.'; check.disabled = false; return; } poll();
+  }, !M.games);
+  m.append(row(...(n ? [button('Train', mine, true)] : [])), how, row(input, token, check), status, row(button('Menu', menu))); if (M.job.running) { check.disabled = true; poll(); }
+}
+
 /* ---------- menu ---------- */
 function menu() {
   run++; onMove = null; $('#play').hidden = true; const m = $('#menu'); m.hidden = false; showRating();
@@ -280,6 +342,7 @@ function menu() {
   const l = document.createElement('div'); l.className = 'modes'; const d = due().length;
   for (const [name, text, fn, label] of [
     ...(d ? [['Second chance', `${d} position${d > 1 ? 's' : ''} you missed earlier.`, retry, 'Retry']] : []),
+    ['Your own mistakes', M.games ? `${dueMine().length} of your own mistakes ready to train.` : 'Turns the blunders from your own games into puzzles.', mineMenu, M.games ? 'Train' : 'Set up'],
     ['Concept hunt', 'A random puzzle each time. Solve it by trying, then pick the idea that made it work.', hunt, 'Hunt'],
     ['Safe or blunder', 'Three moves, one of them loses. Find it before your opponent does.', blunder, 'Judge'],
     ['Endgame lab', 'Play out 12 key endings. Bad moves get punished, and you can take them back.', labMenu, 'Choose']]) {
@@ -294,5 +357,5 @@ $('#home').onclick = menu;
 
 try {
   [P, B] = await Promise.all(['puzzles', 'blunders'].map(f => fetch(`data/${f}.json`).then(r => r.json())));
-  byId = new Map(P.map(p => [p.id, p])); menu();
+  byId = new Map(P.map(p => [p.id, p])); await loadMine(); menu();
 } catch (e) { $('#menu').innerHTML = '<h1>Could not load the puzzles</h1><p>Run <code>npm run data</code> in the project folder, then reload.</p>'; console.error(e); }
