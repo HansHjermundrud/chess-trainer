@@ -1,0 +1,23 @@
+// Keys are Lichess puzzle theme names.
+export const CONCEPTS = {
+  fork: { name: 'Fork', idea: 'One piece attacks two or more targets at once. The opponent has one move, so one target falls.', ask: 'Can one of my pieces land where it hits two loose or valuable pieces?' },
+  pin: { name: 'Pin', idea: 'A piece cannot (or should not) move because something more valuable stands behind it on the same line. A pinned piece is a poor defender.', ask: 'Which pieces are stuck in front of their king or queen, and what are they pretending to defend?' },
+  skewer: { name: 'Skewer', idea: 'A pin in reverse: the more valuable piece is in front. It has to step aside, and the piece behind it falls.', ask: 'Are the king or queen lined up with another piece on a rank, file or diagonal?' },
+  discoveredAttack: { name: 'Discovered attack', idea: 'Moving one piece opens the line of another behind it. You make two threats with one move.', ask: 'Which of my pieces is blocking a line, and where could it move with a threat of its own?' },
+  doubleCheck: { name: 'Double check', idea: 'Two pieces give check at once. Blocking or capturing cannot answer both, so the king must move.', ask: 'Can I uncover a check with a piece that also gives check?' },
+  deflection: { name: 'Deflection', idea: 'A defender is forced away from the square or piece it was guarding.', ask: 'Which single piece holds their position together, and can I force it to leave?' },
+  attraction: { name: 'Attraction', idea: 'An enemy piece, often the king, is lured onto a square where it can be hit. Usually it takes a sacrifice.', ask: 'If their king or queen stood on that square, would I have a winning move?' },
+  capturingDefender: { name: 'Removing the defender', idea: 'Capture the piece that does the guarding, and what it guarded is left loose.', ask: 'What is protecting the thing I want, and can I take it?' },
+  interference: { name: 'Interference', idea: 'Put a piece on the line between a defender and what it defends, so the connection is cut.', ask: 'Where does the line between their pieces run, and can I land on it with a threat?' },
+  clearance: { name: 'Clearance', idea: 'Your own piece is in the way. Move it with tempo, even as a sacrifice, to free the square or line.', ask: 'What would I play if my own piece were not standing there?' },
+  intermezzo: { name: 'In-between move', idea: 'Instead of the expected recapture, first play a move with a bigger threat. Then recapture.', ask: 'Before I take back: is there a check or a bigger threat available first?' },
+  quietMove: { name: 'Quiet move', idea: 'No check, no capture, yet there is no good defence to what comes next.', ask: 'If the checks do not work, which calm move takes away their last escape?' },
+  defensiveMove: { name: 'Precise defence', idea: 'You are under pressure and a single accurate move keeps the balance or the win.', ask: 'What exactly is the threat, and which moves really stop it?' },
+  hangingPiece: { name: 'Hanging piece', idea: 'Something is undefended, or not defended enough, and can simply be taken.', ask: 'After their last move, what is no longer protected?' },
+  trappedPiece: { name: 'Trapped piece', idea: 'A piece has no safe squares left. Attack it and it is lost.', ask: 'Which enemy piece has the fewest safe squares?' },
+  backRankMate: { name: 'Back-rank mate', idea: 'The king is shut in by its own pawns, so a rook or queen on the last rank is mate.', ask: 'Does their king have an escape square, and who guards the back rank?' },
+  smotheredMate: { name: 'Smothered mate', idea: 'The king is boxed in completely by its own pieces and a knight gives mate.', ask: 'If the king cannot move at all, can a knight give check?' },
+  xRayAttack: { name: 'X-ray', idea: 'A piece attacks or defends a square through another piece standing on the same line.', ask: 'If the pieces in between come off, who controls that square?' },
+  zugzwang: { name: 'Zugzwang', idea: 'Every legal move makes the position worse. The duty to move is the problem.', ask: 'If they had to move right now, could they do it without damage?' },
+  promotion: { name: 'Promotion', idea: 'A pawn close to the last rank is worth far more than a pawn. Tactics that would not normally work do so because of the new queen.', ask: 'What stops my pawn, and can I remove or distract that?' },
+};

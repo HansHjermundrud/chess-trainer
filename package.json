@@ -1,0 +1,22 @@
+{
+  "name": "chess-trainer",
+  "version": "1.0.0",
+  "description": "Chess trainer focused on concepts and trial and error",
+  "scripts": {
+    "test": "node tools/test.mjs",
+    "start": "node server.mjs",
+    "data": "node tools/extract.mjs && node tools/verify-blunders.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "chessground": "^9.2.1",
+    "stockfish": "^19.0.2"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  },
+  "type": "module"
+}
