@@ -2,6 +2,7 @@ import { Chessground } from './vendor/chessground.min.js';
 import { Chess } from './vendor/chess.js';
 import { CONCEPTS } from './concepts.js';
 import { ENDGAMES } from './endgames.js';
+import { openings } from './openings/trainer.js';
 
 const $ = s => document.querySelector(s), panel = $('#panel');
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -76,7 +77,15 @@ const row = (...bs) => { const d = document.createElement('div'); d.className = 
 const stack = (...bs) => { const d = document.createElement('div'); d.className = 'stack'; d.append(...bs); return d; };
 function say(html, ...els) { panel.innerHTML = html; panel.append(...els); }
 const conceptNote = t => `<div class="note"><h3>${CONCEPTS[t].name}</h3><p>${CONCEPTS[t].idea}</p><p><b>Ask yourself:</b> ${CONCEPTS[t].ask}</p></div>`;
-function openBoard() { $('#menu').hidden = true; $('#play').hidden = false; $('#promo').hidden = true; cg.redrawAll(); return ++run; }
+function openBoard() { O.keys = null; onMove = null; $('#menu').hidden = true; $('#play').hidden = false; $('#promo').hidden = true; cg.redrawAll(); return ++run; }
+
+/* what the opening trainer needs from this file */
+const O = { S, save, button, row, stack, say, wait, shuffle, engine, draw, openBoard, sideName, uci, $, token: 0, keys: null,
+  make: m => { const mv = game.move(/^[a-h][1-8][a-h][1-8]/.test(m) ? uci(m) : m); draw({ last: [mv.from, mv.to] }); return mv; }, menu: () => menu(), winChance: cp => winChance(cp), inWords: w => inWords(w),
+  leave() { onMove = null; O.keys = null; }, next: () => ++run, lastMove() { const h = game.history({ verbose: true }).at(-1); return h && [h.from, h.to]; },
+  get run() { return run; }, get game() { return game; }, set game(g) { game = g; }, set me(c) { me = c; }, get me() { return me; }, set onMove(f) { onMove = f; } };
+const OPEN = openings(O);
+document.addEventListener('keydown', e => { const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (k && O.keys && !$('#play').hidden) { e.preventDefault(); O.keys(k); } });
 
 /* what a position is worth to the learner, in words; score is from the opponent's side */
 function verdict(r) {
@@ -332,7 +341,7 @@ function mineMenu() {
 
 /* ---------- menu ---------- */
 function menu() {
-  run++; onMove = null; $('#play').hidden = true; const m = $('#menu'); m.hidden = false; showRating();
+  run++; O.leave(); $('#play').hidden = true; const m = $('#menu'); m.hidden = false; showRating();
   if (!S.rating) {
     m.innerHTML = '<h1>How strong are you now?</h1><p>A rough guess is enough. The difficulty adjusts as you play.</p>';
     m.append(stack(...[['I know the rules', 700], ['I play now and then, and I know forks and pins', 1050], ['I play regularly (about 1200 to 1600 online)', 1400], ['Stronger than that', 1800]].map(([t, r]) => button(t, () => { S.rating = r; save(); menu(); }))));
@@ -343,6 +352,7 @@ function menu() {
   for (const [name, text, fn, label] of [
     ...(d ? [['Second chance', `${d} position${d > 1 ? 's' : ''} you missed earlier.`, retry, 'Retry']] : []),
     ['Your own mistakes', M.games ? `${dueMine().length} of your own mistakes ready to train.` : 'Turns the blunders from your own games into puzzles.', mineMenu, M.games ? 'Train' : 'Set up'],
+    ['Openings', `Twelve popular openings: the reasons behind the moves, then practice against real replies.${OPEN.due() ? ` ${OPEN.due()} line${OPEN.due() > 1 ? 's' : ''} to repeat.` : ''}`, OPEN.home, 'Learn'],
     ['Concept hunt', 'A random puzzle each time. Solve it by trying, then pick the idea that made it work.', hunt, 'Hunt'],
     ['Safe or blunder', 'Three moves, one of them loses. Find it before your opponent does.', blunder, 'Judge'],
     ['Endgame lab', 'Play out 12 key endings. Bad moves get punished, and you can take them back.', labMenu, 'Choose']]) {
