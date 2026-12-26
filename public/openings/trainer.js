@@ -70,8 +70,9 @@ export function openings(x) {
       const list = document.createElement('div'); list.className = 'moves';
       mv.forEach((v, k) => { if (k % 2 === 0) { const s = document.createElement('span'); s.textContent = `${k / 2 + 1}.`; list.append(s); } const b = document.createElement('button'); b.textContent = v.san; if (k === i - 1) b.setAttribute('aria-current', 'true'); b.onclick = () => show(k + 1); list.append(b); });
       const mine = m && m.color === l.side, note = m && l.moves[i - 1].note;
-      say(`${head(c, l)}<h2>${m ? `${moveNo(i - 1)} ${m.san}` : 'Starting position'}</h2><p>${m ? note || (mine ? 'A normal developing move.' : `${sideName(m.color)}'s reply.`) : `${esc(l.when)} You play ${sideName(l.side)}.`}</p>${m && !mine ? stat(fens[i - 1], m.san) : ''}`,
-        row(button('Back', () => show(i - 1)), i < mv.length ? button('Next move', () => show(i + 1), true) : button('Now play it yourself', () => drill(c, l), true), ...(i < mv.length ? [button('Skip to playing', () => drill(c, l))] : [])), list, row(button('Back to the opening', () => course(c))));
+      const text = document.createElement('div'); text.innerHTML = `<h2>${m ? `${moveNo(i - 1)} ${m.san}` : 'Starting position'}</h2><p>${m ? note || (mine ? 'A normal developing move.' : `${sideName(m.color)}'s reply.`) : `${esc(l.when)} You play ${sideName(l.side)}.`}</p>${m && !mine ? stat(fens[i - 1], m.san) : ''}`;
+      // the text changes length, so it goes below the buttons: they must not move while you click through
+      say(head(c, l), list, row(button('Back', () => show(i - 1)), i < mv.length ? button('Next move', () => show(i + 1), true) : button('Now play it yourself', () => drill(c, l), true), ...(i < mv.length ? [button('Skip to playing', () => drill(c, l))] : [])), text, row(button('Back to the opening', () => course(c))));
     };
     x.keys = k => { if (id === x.run) show(i + k); }; show(i);
   }

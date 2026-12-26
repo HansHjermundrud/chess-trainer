@@ -93,7 +93,10 @@ try {
   // Read a line, play it from memory with one wrong try, answer the plan question, and see it scheduled
   const { COURSES } = await import('../public/openings/index.js'), l = COURSES[0].lines[0];
   await click('Learn'); await has('Italian Game'); await has('Seen in'); await shot('openings'); await click('Italian Game'); await has('Your plan'); await shot('course'); await click('Start with the first line');
-  await has('Next move'); await click('Next move'); await has('of players rated'); await shot('read'); await pg.keyboard.press('ArrowRight'); await has('4. c3'); await pg.keyboard.press('ArrowLeft'); await click('Skip to playing');
+  await has('Next move'); await click('Next move'); await has('of players rated'); await shot('read'); await pg.keyboard.press('ArrowRight'); await has('4. c3'); await pg.keyboard.press('ArrowLeft'); 
+  const tops = new Set(), top = () => pg.evaluate(() => { const b = [...document.querySelectorAll('#panel button')].find(b => /^(Next move|Now play it yourself)$/.test(b.innerText)), r = b.getBoundingClientRect(); return [b.innerText, Math.round(r.x), Math.round(r.y + scrollY)]; });
+  for (let t = await top(); ; t = await top()) { tops.add(`${t[1]},${t[2]}`); if (t[0] !== 'Next move') break; await pg.keyboard.press('ArrowRight'); }
+  assert.equal(tops.size, 1, 'the Next button moves'); await shot('read-end'); await click('Back'); await click('Skip to playing');
   await has('Your move as White'); await play('d1e2'); await has('Take it back', 20000).catch(() => {}); await shot('drill-wrong'); await click('Take it back'); await has('Same position');
   const g = new Chess(); let n = 0;
   for (const m of l.moves) { const v = g.move(m.san); if (n >= 6 && v.color === 'w') { await has('Your move as White'); await pg.waitForFunction(k => document.querySelectorAll('cg-board piece:not(.ghost):not(.fading)').length === k, {}, new Chess(v.before).board().flat().filter(Boolean).length); await new Promise(r => setTimeout(r, 300)); await play(v.lan); if (n === 8) await shot('drill'); } n++; }
